@@ -1,0 +1,53 @@
+name: B12 Submission
+
+on:
+  workflow_dispatch:
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Create, sign, and submit payload
+        env:
+          B12_SECRET: hello-there-from-b12
+          NAME: "Max Kyle"
+          EMAIL: "maxx.kalee@gmail.com"
+          RESUME_LINK: "https://drive.google.com/file/d/1GhcB0-r4Rqd3CIPpZ3tZ4xw9j4lDwtQr/view?usp=sharing"
+        run: |
+          set -e
+
+          TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%S.%3NZ")
+          REPO_LINK="https://github.com/${GITHUB_REPOSITORY}"
+          ACTION_RUN_LINK="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+          PAYLOAD=$(printf '{"action_run_link":"%s","email":"%s","name":"%s","repository_link":"%s","resume_link":"%s","timestamp":"%s"}' \
+            "$ACTION_RUN_LINK" \
+            "$EMAIL" \
+            "$NAME" \
+            "$REPO_LINK" \
+            "$RESUME_LINK" \
+            "$TIMESTAMP")
+
+          SIGNATURE=$(printf "%s" "$PAYLOAD" | \
+            openssl dgst -sha256 -hmac "$B12_SECRET" | \
+            sed 's/^.* //')
+
+          RESPONSE=$(curl -s -X POST https://b12.io/apply/submission \
+            -H "Content-Type: application/json" \
+            -H "X-Signature-256: sha256=$SIGNATURE" \
+            --data "$PAYLOAD")
+
+          echo "Response: $RESPONSE"
+
+          RECEIPT=$(echo "$RESPONSE" | jq -r '.receipt')
+
+          if [ "$RECEIPT" = "null" ]; then
+            echo "Submission failed"
+            exit 1
+          fi
+
+          echo "Submission receipt: $RECEIPT"
